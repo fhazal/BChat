@@ -22,6 +22,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                                QPushButton, QTreeWidget, QTreeWidgetItem)
 
+from .protocol import readable
 from .session import INFO, NOTICE
 from .tools import ToolWindow
 from .widgets import FramedDialog, icon
@@ -551,10 +552,37 @@ class MessageDialog(_OperDialog):
             self.via.currentIndexChanged.connect(lambda *_: self.refresh())
             self.form.addRow("Via:", self.via)
         self.form.addRow("Text:", self.text)
+        self.plus_w = None
+        if kind == "wallops":                                # 0.9.4: +w off = other operators' wallops never reach you
+            self.plus_w = QLabel()
+            self.plus_w.setTextFormat(Qt.TextFormat.RichText)
+            self.plus_w.setStyleSheet(f"color: {win.cfg.theme.muted};")
+            self.plus_w.linkActivated.connect(lambda _: self.turn_on())
+            self.form.addRow("", self.plus_w)
+            s.wallops_changed.connect(self._show_plus_w)
+            self._show_plus_w()
         self.form.addRow("Sends:", self.sends)
         self.body.addLayout(self.form)
         self.go = _buttons(self, self.body, "&Send")
         self.refresh()
+
+    def _show_plus_w(self, asked: bool = False) -> None:
+        """The hint under Text: only while our own +w is off; it goes when the server says +w."""
+        off = not getattr(self.s, "wallops_on", False)
+        text = "Your wallops are off (+w), so you won't see other operators' wallops."
+        t = self.win.cfg.theme
+        colour = readable(t.check, t.window, 4.5)                # Latte's sapphire alone is too faint on light
+        link = "Turning on..." if asked else f'<a style="color:{colour}" href="on">Turn on</a>'
+        self.plus_w.setText(f"{text}&nbsp;&nbsp;{link}")
+        self.plus_w.setToolTip("" if asked else f"Sends MODE {self.s.nick} +w")
+        self.form.setRowVisible(self.plus_w, off)          # the whole row, so no empty gap is left
+        if not off:
+            self.adjustSize()
+
+    def turn_on(self) -> None:
+        """'Turn on': our own user mode +w, nothing else. The line stays until the server confirms."""
+        self.s.send_raw(f"MODE {self.s.nick} +w")
+        self._show_plus_w(asked=True)
 
     def _text(self) -> str:
         return " ".join(self.text.text().split())

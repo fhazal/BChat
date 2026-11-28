@@ -162,6 +162,7 @@ class Session(QObject):
     typing_changed = Signal(object)      # buffer: someone started or stopped typing (+typing)
     servers_moved = Signal()             # 0.8.6: 'move to top on connect' changed the network's server order
     oper_changed = Signal()              # 0.9.3: the server made us an IRC operator, or took it away (Oper tools)
+    wallops_changed = Signal()           # 0.9.4: our own user mode +w went on or off (the Wallops dialog's hint)
 
     MAX_LINES = 5000
     LAG_WARN_MS = 5000
@@ -883,8 +884,14 @@ class Session(QObject):
         self.state = st
         if st != "connected":
             self._set_oper(False)               # 0.9.3: a lost link or a new one is never an oper link
-            self.wallops_on = False
+            self._set_wallops(False)
         self.state_changed.emit()
+
+    def _set_wallops(self, on: bool) -> None:
+        """0.9.4: our own user mode +w (the server sends us wallops, our own ones too)."""
+        if bool(on) != self.wallops_on:
+            self.wallops_on = bool(on)
+            self.wallops_changed.emit()
 
     def _set_oper(self, on: bool) -> None:
         """0.9.3 Oper tools: the server says we are (381 / +o) or are no more (-o / link gone) an IRC operator."""
@@ -2631,7 +2638,7 @@ class Session(QObject):
             elif c == "o":
                 self._set_oper(sign == "+")
             elif c == "w":
-                self.wallops_on = sign == "+"
+                self._set_wallops(sign == "+")
 
     def _note_ircd(self, n: int, p: list[str], rest: str) -> None:
         """0.9.3 Oper tools: the server software from 004 (version), or from 002 / 351 when 004 didn't say."""
@@ -2850,7 +2857,7 @@ class Session(QObject):
             self._note_ircd(n, p, rest)             # 0.9.3 Oper tools: which server software this is
         elif n == 221:
             self._set_oper("o" in m.param(1).split("-")[0])      # our own user modes in full (+iow): oper or not
-            self.wallops_on = "w" in m.param(1).split("-")[0]
+            self._set_wallops("w" in m.param(1).split("-")[0])
         if self.oper_sink is not None and n in (216, 219, 223, 225, 280) and self.oper_sink(n, m):
             return                                  # the Server bans window's STATS answers
         if n == 1:
