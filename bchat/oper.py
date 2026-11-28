@@ -554,35 +554,61 @@ class MessageDialog(_OperDialog):
         self.form.addRow("Text:", self.text)
         self.plus_w = None
         if kind == "wallops":                                # 0.9.4: +w off = other operators' wallops never reach you
+            self._asked = False                              # 'Turn on' clicked, the server hasn't said +w yet
+            self._state = s.state
             self.plus_w = QLabel()
             self.plus_w.setTextFormat(Qt.TextFormat.RichText)
-            self.plus_w.setStyleSheet(f"color: {win.cfg.theme.muted};")
+            self.plus_w.setStyleSheet(f"color: {readable(win.cfg.theme.muted, win.cfg.theme.window, 4.5)};")
             self.plus_w.linkActivated.connect(lambda _: self.turn_on())
             self.form.addRow("", self.plus_w)
             s.wallops_changed.connect(self._show_plus_w)
+            s.state_changed.connect(self._link_changed)
             self._show_plus_w()
         self.form.addRow("Sends:", self.sends)
         self.body.addLayout(self.form)
         self.go = _buttons(self, self.body, "&Send")
         self.refresh()
 
-    def _show_plus_w(self, asked: bool = False) -> None:
-        """The hint under Text: only while our own +w is off; it goes when the server says +w."""
+    def _show_plus_w(self) -> None:
+        """The hint under Text: only while our own +w is off; it goes when the server says +w.
+        Offline there is no link: nothing could be sent."""
         off = not getattr(self.s, "wallops_on", False)
+        online = self.s.state == "connected"
+        if not off or not online:
+            self._asked = False
         text = "Your wallops are off (+w), so you won't see other operators' wallops."
         t = self.win.cfg.theme
         colour = readable(t.check, t.window, 4.5)                # Latte's sapphire alone is too faint on light
-        link = "Turning on..." if asked else f'<a style="color:{colour}" href="on">Turn on</a>'
-        self.plus_w.setText(f"{text}&nbsp;&nbsp;{link}")
-        self.plus_w.setToolTip("" if asked else f"Sends MODE {self.s.nick} +w")
+        if not online:
+            link = ""
+        elif self._asked:
+            link = "&nbsp;&nbsp;Turning on..."
+        else:
+            link = f'&nbsp;&nbsp;<a style="color:{colour}" href="on">Turn on</a>'
+        self.plus_w.setText(text + link)
+        self.plus_w.setToolTip(f"Sends MODE {self.s.nick} +w" if online and not self._asked else "")
+        was = self.plus_w.isVisibleTo(self)
         self.form.setRowVisible(self.plus_w, off)          # the whole row, so no empty gap is left
-        if not off:
+        if was and not off:
+            self.layout().activate()                      # QA W-1: let the form drop the row before shrinking
             self.adjustSize()
+
+    def _link_changed(self) -> None:
+        """QA W-2: a dropped or new link: a 'Turning on...' that was never answered gets its link back.
+        state_changed also fires for away, lag and the like; only a real change of link counts."""
+        if self.s.state != self._state:
+            self._state = self.s.state
+            self._asked = False
+            self._show_plus_w()
 
     def turn_on(self) -> None:
         """'Turn on': our own user mode +w, nothing else. The line stays until the server confirms."""
+        if self.s.state != "connected":                   # QA W-3: offline nothing would go out
+            self._show_plus_w()
+            return
         self.s.send_raw(f"MODE {self.s.nick} +w")
-        self._show_plus_w(asked=True)
+        self._asked = True
+        self._show_plus_w()
 
     def _text(self) -> str:
         return " ".join(self.text.text().split())
