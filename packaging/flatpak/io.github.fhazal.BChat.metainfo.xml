@@ -75,6 +75,15 @@
   </screenshots>
 
   <releases>
+    <release version="0.9.4" date="2026-12-06">
+      <description>
+        <p>A small update for IRC operators and for servers with owner and admin ranks.</p>
+        <ul>
+          <li>The Wallops window tells you when your own wallops (+w) are off and turns them on with one click</li>
+          <li>/updatenl counts channel owners and admins as ops</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.9.3" date="2026-11-27">
       <description>
         <p>Add-ons you can switch on or off: Channel Protection and Oper tools.</p>
