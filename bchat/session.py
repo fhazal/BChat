@@ -3410,7 +3410,7 @@ class Session(QObject):
         if b is None:
             return
         users = list(b.users.values())
-        ops = sum("@" in u.prefixes for u in users)
+        ops = b.counts()[0]   # @ or higher (owner ~, admin &), same as the count box
         voiced = sum("+" in u.prefixes for u in users)
         self.add(b, INFO, "*", f"Nick list for {b.name} rebuilt: {len(users)} "
                                f"{'person' if len(users) == 1 else 'people'}, {ops} op{'' if ops == 1 else 's'}, {voiced} voiced.")

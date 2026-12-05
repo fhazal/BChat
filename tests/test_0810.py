@@ -168,6 +168,22 @@ def test_updatenl_rebuilds_the_nick_list(app, tmp_path):
     win.close(); srv.stop()
 
 
+def test_updatenl_counts_owner_and_admin_as_ops(app, tmp_path):
+    srv, win, net, s = live_with(app, tmp_path)
+    b = joined(app, srv, s)
+    from bchat.commands import run
+    srv.send(":srv 005 Badaboom PREFIX=(qaohv)~&@%+ :are supported by this server")
+    assert wait(app, lambda: s.prefix_chars == "~&@%+")
+    run(win, s, b, "/updatenl")
+    assert wait(app, lambda: "NAMES #skinhead" in srv.received)
+    srv.send(":srv 353 Badaboom = #skinhead :~Owner &Admin @Op %Hop +Voice Badaboom")
+    srv.send(":srv 366 Badaboom #skinhead :End of NAMES")
+    # owner and admin count as ops, a halfop does not: same as the count box
+    assert wait(app, lambda: any(l.text == "Nick list for #skinhead rebuilt: 6 people, 3 ops, 1 voiced." for l in b.lines))
+    assert sorted(b.users) == ["admin", "badaboom", "hop", "op", "owner", "voice"]
+    win.close(); srv.stop()
+
+
 def test_queryrn_renames_a_private_tab(app, tmp_path):
     srv, win, net, s = live_with(app, tmp_path)
     b = joined(app, srv, s)
